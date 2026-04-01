@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>지방선거 여론조사 차트</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #1f2937;
+        --muted: #6b7280;
+        --border: #e5e7eb;
+        --primary: #2563eb;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      }
+
+      .poll-wrap {
+        width: 100%;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .tab-btn {
+        border: 1px solid var(--border);
+        background: #fff;
+        color: var(--text);
+        padding: 8px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 1;
+        font-weight: 600;
+      }
+
+      .tab-btn.is-active {
+        background: var(--primary);
+        color: #fff;
+        border-color: var(--primary);
+      }
+
+      .chart-card {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px;
+        background: #fff;
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .motion-ready {
+        opacity: 1;
+        transform: translateY(0);
+        transition: opacity 360ms ease, transform 360ms ease;
+      }
+
+      .chart-box {
+        position: relative;
+        width: 100%;
+        height: 360px;
+      }
+
+      .poll-info {
+        margin-top: 14px;
+        border-top: 1px dashed var(--border);
+        padding-top: 12px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 16px;
+        font-size: 13px;
+      }
+
+      .poll-info-item {
+        color: var(--muted);
+      }
+
+      .poll-info-item b {
+        color: var(--text);
+      }
+
+      @media (max-width: 480px) {
+        .poll-wrap {
+          padding: 12px;
+        }
+
+        .tab-btn {
+          font-size: 13px;
+          padding: 7px 10px;
+        }
+
+        .chart-box {
+          height: 320px;
+        }
+
+        .poll-info {
+          grid-template-columns: 1fr;
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="pollApp" class="poll-wrap">
+      <div id="tabList" class="tabs motion-ready"></div>
+
+      <section class="chart-card motion-ready">
+        <div class="chart-box">
+          <canvas id="pollChart" aria-label="지방선거 여론조사 차트"></canvas>
+        </div>
+        <div id="pollInfo" class="poll-info"></div>
+      </section>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <script>
+      const MOTION = {
+        duration: 1400,
+        easing: "easeInOutCubic",
+        stagger: 80,
+        threshold: 0.15,
+        headerDelay: 80,
+      };
+
+      // 외부 JSON 연동 시 이 객체만 교체되도록 유지
+      const CONFIG = {
+        tabs: [
+          { id: "party", label: "정당지지도", type: "line" },
+          { id: "seoul", label: "서울", type: "bar" },
+          { id: "gyeonggi", label: "경기", type: "bar" },
+          { id: "daejeon", label: "대전", type: "bar" },
+          { id: "chungnam", label: "충남", type: "bar" },
+        ],
+        meta: {
+          agency: "○○리서치",
+          period: "2026.03.18~19",
+          target: "전국 만 18세 이상 남녀",
+          responseRate: "12.3%",
+          marginError: "±3.1%p (95% 신뢰수준)",
+          method: "ARS 자동응답",
+        },
+        partyTrend: {
+          labels: ["1/6", "2/3", "3/3", "4/1"],
+          series: [
+            { name: "더불어민주당", values: [36.2, 37.4, 38.8, 39.5], color: "#1D4ED8" },
+            { name: "국민의힘", values: [34.1, 33.7, 32.4, 31.8], color: "#DC2626" },
+            { name: "조국혁신당", values: [8.2, 8.9, 9.3, 9.8], color: "#0E7490" },
+            { name: "개혁신당", values: [5.1, 5.5, 5.8, 6.0], color: "#F59E0B" },
+            { name: "진보당", values: [3.2, 3.4, 3.5, 3.6], color: "#16A34A" },
+            { name: "정의당", values: [2.4, 2.2, 2.1, 2.0], color: "#CA8A04" },
+            { name: "기타무응답", values: [10.8, 8.9, 8.1, 7.3], color: "#6B7280" },
+          ],
+        },
+        regions: {
+          seoul: {
+            candidates: [
+              { name: "후보A(민주당)", value: 38, color: "#1D4ED8" },
+              { name: "후보B(국민의힘)", value: 31, color: "#DC2626" },
+              { name: "후보C(조국)", value: 10, color: "#0E7490" },
+              { name: "후보D(개혁)", value: 6, color: "#F59E0B" },
+              { name: "기타무응답", value: 15, color: "#6B7280" },
+            ],
+          },
+          gyeonggi: {
+            candidates: [
+              { name: "후보A", value: 34, color: "#1D4ED8" },
+              { name: "후보B", value: 33, color: "#DC2626" },
+              { name: "후보C", value: 11, color: "#0E7490" },
+              { name: "후보D", value: 7, color: "#F59E0B" },
+              { name: "기타무응답", value: 15, color: "#6B7280" },
+            ],
+          },
+          daejeon: {
+            candidates: [
+              { name: "후보A", value: 36, color: "#1D4ED8" },
+              { name: "후보B", value: 30, color: "#DC2626" },
+              { name: "후보C", value: 12, color: "#0E7490" },
+              { name: "후보D", value: 8, color: "#F59E0B" },
+              { name: "기타무응답", value: 14, color: "#6B7280" },
+            ],
+          },
+          chungnam: {
+            candidates: [
+              { name: "후보A", value: 32, color: "#1D4ED8" },
+              { name: "후보B", value: 35, color: "#DC2626" },
+              { name: "후보C", value: 9, color: "#0E7490" },
+              { name: "후보D", value: 7, color: "#F59E0B" },
+              { name: "기타무응답", value: 17, color: "#6B7280" },
+            ],
+          },
+        },
+      };
+
+      // 추후 Google Sheets/외부 JSON 교체를 고려한 데이터 접근 함수
+      function getConfigData() {
+        return CONFIG;
+      }
+
+      function getTabData(tabId) {
+        const config = getConfigData();
+        if (tabId === "party") {
+          return { type: "line", payload: config.partyTrend };
+        }
+        return { type: "bar", payload: config.regions[tabId] };
+      }
+
+      const state = {
+        activeTabId: CONFIG.tabs[0].id,
+        chart: null,
+      };
+
+      const tabListEl = document.getElementById("tabList");
+      const pollInfoEl = document.getElementById("pollInfo");
+      const chartEl = document.getElementById("pollChart");
+      const chartCardEl = document.querySelector(".chart-card");
+
+      const barValueLabelPlugin = {
+        id: "barValueLabelPlugin",
+        afterDatasetsDraw(chart) {
+          if (chart.config.type !== "bar") {
+            return;
+          }
+
+          const dataset = chart.data.datasets[0];
+          const meta = chart.getDatasetMeta(0);
+          const ctx = chart.ctx;
+          ctx.save();
+          ctx.font = "600 12px Noto Sans KR, sans-serif";
+          ctx.fillStyle = "#111827";
+          ctx.textBaseline = "middle";
+
+          meta.data.forEach((bar, index) => {
+            const parsed = meta._parsed[index];
+            const currentValue = parsed && typeof parsed.x === "number" ? parsed.x : 0;
+            const safeValue = Math.max(0, currentValue);
+            const label = `${safeValue.toFixed(1)}%`;
+            const x = bar.x + 8;
+            const y = bar.y;
+            ctx.fillText(label, x, y);
+          });
+
+          ctx.restore();
+        },
+      };
+
+      const lineRevealClipPlugin = {
+        id: "lineRevealClipPlugin",
+        beforeDatasetsDraw(chart) {
+          if (chart.config.type !== "line") {
+            return;
+          }
+          if (!chart.$lineRevealEnabled) {
+            chart.$lineRevealDidClip = false;
+            return;
+          }
+          const area = chart.chartArea;
+          if (!area) {
+            chart.$lineRevealDidClip = false;
+            return;
+          }
+          chart.$lineRevealDidClip = true;
+          const progress = typeof chart.$lineRevealProgress === "number" ? chart.$lineRevealProgress : 1;
+          const firstMeta = chart.getDatasetMeta(0);
+          const firstPoint = firstMeta && firstMeta.data && firstMeta.data[0];
+          const startX = firstPoint && Number.isFinite(firstPoint.x) ? firstPoint.x : area.left;
+          const clipWidth = Math.max(0, (area.right - startX) * progress);
+          chart.ctx.save();
+          chart.ctx.beginPath();
+          chart.ctx.rect(startX, area.top, clipWidth, area.height);
+          chart.ctx.clip();
+        },
+        afterDatasetsDraw(chart) {
+          if (chart.config.type !== "line") {
+            return;
+          }
+          if (chart.$lineRevealDidClip) {
+            chart.ctx.restore();
+            chart.$lineRevealDidClip = false;
+          }
+        },
+      };
+
+      function sendHeightToParent() {
+        try {
+          const h = document.body.scrollHeight;
+          window.parent.postMessage({ type: "ELECTION_POLL_HEIGHT", height: h }, "*");
+        } catch (e) {
+          // iframe 외부·확장 프로그램 환경 등
+        }
+      }
+
+      function renderInfo() {
+        const { meta } = getConfigData();
+        pollInfoEl.innerHTML = `
+          <div class="poll-info-item"><b>조사기관</b> ${meta.agency}</div>
+          <div class="poll-info-item"><b>조사기간</b> ${meta.period}</div>
+          <div class="poll-info-item"><b>조사대상</b> ${meta.target}</div>
+          <div class="poll-info-item"><b>응답률</b> ${meta.responseRate}</div>
+          <div class="poll-info-item"><b>표본오차</b> ${meta.marginError}</div>
+          <div class="poll-info-item"><b>조사방법</b> ${meta.method}</div>
+        `;
+      }
+
+      function createLineChartData(payload) {
+        return {
+          labels: payload.labels,
+          datasets: payload.series.map((item) => ({
+            label: item.name,
+            data: item.values,
+            borderColor: item.color,
+            backgroundColor: item.color,
+            tension: 0.35,
+            borderWidth: 2,
+            pointRadius: 3,
+            pointHoverRadius: 4,
+          })),
+        };
+      }
+
+      function createBarChartData(payload) {
+        return {
+          labels: payload.candidates.map((c) => c.name),
+          datasets: [
+            {
+              label: "지지율",
+              data: payload.candidates.map((c) => c.value),
+              backgroundColor: payload.candidates.map((c) => c.color),
+              borderRadius: 8,
+              borderSkipped: false,
+            },
+          ],
+        };
+      }
+
+      function createLineChartOptions() {
+        return {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          hover: { animationDuration: 0 },
+          plugins: {
+            legend: { position: "bottom", labels: { boxWidth: 10, usePointStyle: true } },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label} ${ctx.parsed.y.toFixed(1)}%` } },
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 45,
+              ticks: { callback: (value) => `${value}%` },
+              grid: { color: "#F3F4F6" },
+            },
+            x: { grid: { color: "#F9FAFB" } },
+          },
+          animation: {
+            duration: 0,
+            active: { duration: 0 },
+            resize: { duration: 0 },
+          },
+        };
+      }
+
+      function createOptions(type, shouldAnimate) {
+        if (type === "line") {
+          return createLineChartOptions();
+        }
+
+        return {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.raw}%` } },
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              max: 50,
+              ticks: { callback: (value) => `${value}%` },
+              grid: { color: "#F3F4F6" },
+            },
+            y: {
+              grid: { display: false },
+              ticks: { padding: 10 },
+            },
+          },
+          animation: shouldAnimate
+            ? {
+                duration: MOTION.duration,
+                easing: MOTION.easing,
+              }
+            : false,
+          animations: shouldAnimate
+            ? {
+                x: {
+                  type: "number",
+                  easing: MOTION.easing,
+                  duration: MOTION.duration,
+                  from: (ctx) => {
+                    if (ctx.type !== "data") {
+                      return 0;
+                    }
+                    return ctx.chart.chartArea.left;
+                  },
+                  delay(ctx) {
+                    if (ctx.type !== "data") {
+                      return 0;
+                    }
+                    return ctx.dataIndex * MOTION.stagger;
+                  },
+                },
+              }
+            : undefined,
+        };
+      }
+
+      function applyLineChartNoHoverAnimation(chart) {
+        chart.options.hover = { animationDuration: 0 };
+        chart.options.animation = {
+          duration: 0,
+          active: { duration: 0 },
+          resize: { duration: 0 },
+        };
+        chart.$lineRevealEnabled = false;
+        chart.$lineRevealProgress = 1;
+      }
+
+      function startLineChartReveal(chart) {
+        chart.$lineRevealEnabled = true;
+        chart.$lineRevealProgress = 0;
+        chart.options.animation = {
+          duration: MOTION.duration,
+          easing: MOTION.easing,
+          active: { duration: 0 },
+          resize: { duration: 0 },
+          onProgress(ctx) {
+            ctx.chart.$lineRevealProgress = ctx.currentStep / ctx.numSteps;
+          },
+          onComplete(ctx) {
+            const c = ctx.chart;
+            c.$lineRevealProgress = 1;
+            applyLineChartNoHoverAnimation(c);
+            c.update("none");
+          },
+        };
+        requestAnimationFrame(() => {
+          chart.update();
+        });
+        // 일부 환경에서 onComplete가 누락될 때 라인이 사라진 채 남는 현상 방지
+        setTimeout(() => {
+          if (!chart || chart.config.type !== "line") {
+            return;
+          }
+          if (chart.$lineRevealEnabled) {
+            applyLineChartNoHoverAnimation(chart);
+            chart.update("none");
+          }
+        }, MOTION.duration + 120);
+      }
+
+      function renderChart(shouldAnimate) {
+        const { type, payload } = getTabData(state.activeTabId);
+        const data = type === "line" ? createLineChartData(payload) : createBarChartData(payload);
+        const options = createOptions(type, shouldAnimate);
+
+        if (state.chart) {
+          state.chart.destroy();
+        }
+
+        state.chart = new Chart(chartEl, {
+          type,
+          data,
+          options,
+          plugins: [barValueLabelPlugin, lineRevealClipPlugin],
+        });
+
+        if (type === "line") {
+          state.chart.$lineRevealEnabled = false;
+          state.chart.$lineRevealProgress = 1;
+          state.chart.update("none");
+          if (shouldAnimate) {
+            startLineChartReveal(state.chart);
+          }
+        }
+      }
+
+      function renderCurrentTab() {
+        renderChart(false);
+      }
+
+      function renderTabs() {
+        const { tabs } = getConfigData();
+        tabListEl.innerHTML = "";
+
+        tabs.forEach((tab) => {
+          const btn = document.createElement("button");
+          btn.className = `tab-btn${tab.id === state.activeTabId ? " is-active" : ""}`;
+          btn.type = "button";
+          btn.textContent = tab.label;
+          btn.dataset.tabId = tab.id;
+
+          btn.addEventListener("click", () => {
+            state.activeTabId = tab.id;
+            renderTabs();
+            renderCurrentTab();
+            renderInfo();
+            sendHeightToParent();
+          });
+
+          tabListEl.appendChild(btn);
+        });
+      }
+
+      function runHeaderReveal() {
+        tabListEl.classList.add("motion-ready");
+        chartCardEl.classList.add("motion-ready");
+      }
+
+      function initCharts() {
+        renderTabs();
+        renderCurrentTab();
+        renderInfo();
+        runHeaderReveal();
+        sendHeightToParent();
+        window.addEventListener("resize", sendHeightToParent);
+        window.addEventListener("load", sendHeightToParent);
+
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(sendHeightToParent).catch(() => {});
+        }
+      }
+
+      function runMotion() {
+        if (state.activeTabId !== "party" || !state.chart || state.chart.config.type !== "line") {
+          return;
+        }
+        startLineChartReveal(state.chart);
+      }
+
+      function boot() {
+        initCharts();
+        setTimeout(function () {
+          runMotion();
+        }, 300);
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", boot);
+      } else {
+        boot();
+      }
+    </script>
+  </body>
+</html>
